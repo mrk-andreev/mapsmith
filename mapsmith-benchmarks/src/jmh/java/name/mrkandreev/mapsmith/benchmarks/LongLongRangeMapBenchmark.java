@@ -5,7 +5,7 @@ import java.util.NavigableMap;
 import java.util.SplittableRandom;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
-import name.mrkandreev.mapsmith.range.LongBoundType;
+import name.mrkandreev.mapsmith.range.BoundType;
 import name.mrkandreev.mapsmith.range.LongLongRangeMap;
 import name.mrkandreev.mapsmith.range.TreeLongLongRangeMap;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -228,8 +228,7 @@ public class LongLongRangeMapBenchmark {
     }
 
     @Override
-    public void put(
-        long lower, LongBoundType lowerType, long upper, LongBoundType upperType, long value) {
+    public void put(long lower, BoundType lowerType, long upper, BoundType upperType, long value) {
       Bounds bounds = toClosedBounds(lower, lowerType, upper, upperType);
       if (!bounds.isEmpty()) {
         putClosed(bounds.fromInclusive(), bounds.toInclusive(), value, false);
@@ -244,7 +243,7 @@ public class LongLongRangeMapBenchmark {
 
     @Override
     public void putCoalescing(
-        long lower, LongBoundType lowerType, long upper, LongBoundType upperType, long value) {
+        long lower, BoundType lowerType, long upper, BoundType upperType, long value) {
       Bounds bounds = toClosedBounds(lower, lowerType, upper, upperType);
       if (!bounds.isEmpty()) {
         putClosed(bounds.fromInclusive(), bounds.toInclusive(), value, true);
@@ -258,7 +257,7 @@ public class LongLongRangeMapBenchmark {
     }
 
     @Override
-    public void remove(long lower, LongBoundType lowerType, long upper, LongBoundType upperType) {
+    public void remove(long lower, BoundType lowerType, long upper, BoundType upperType) {
       Bounds bounds = toClosedBounds(lower, lowerType, upper, upperType);
       if (!bounds.isEmpty()) {
         removeClosed(bounds.fromInclusive(), bounds.toInclusive());
@@ -359,7 +358,7 @@ public class LongLongRangeMapBenchmark {
   }
 
   private static Bounds toClosedBounds(
-      long lower, LongBoundType lowerType, long upper, LongBoundType upperType) {
+      long lower, BoundType lowerType, long upper, BoundType upperType) {
     if (lowerType == null) {
       throw new NullPointerException("lowerType must not be null");
     }
@@ -369,19 +368,19 @@ public class LongLongRangeMapBenchmark {
     if (lower > upper) {
       throw new IllegalArgumentException("lower must be <= upper");
     }
-    if (lower == upper && lowerType == LongBoundType.OPEN && upperType == LongBoundType.OPEN) {
+    if (lower == upper && lowerType == BoundType.OPEN && upperType == BoundType.OPEN) {
       throw new IllegalArgumentException("open range endpoints must be different");
     }
 
     long fromInclusive = lower;
     long toInclusive = upper;
-    if (lowerType == LongBoundType.OPEN) {
+    if (lowerType == BoundType.OPEN) {
       if (lower == Long.MAX_VALUE) {
         return new Bounds(1L, 0L);
       }
       fromInclusive++;
     }
-    if (upperType == LongBoundType.OPEN) {
+    if (upperType == BoundType.OPEN) {
       if (upper == Long.MIN_VALUE) {
         return new Bounds(1L, 0L);
       }

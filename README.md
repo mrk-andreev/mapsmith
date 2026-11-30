@@ -5,18 +5,20 @@
 
 High-performance primitive map implementations for Java.
 
-mapsmith focuses on `long`-keyed data structures that avoid key boxing, keep APIs small, and make
+mapsmith focuses on primitive-keyed data structures that avoid boxing, keep APIs small, and make
 specialized access patterns explicit. It currently includes open-addressed hash maps, range maps,
 and ranking maps.
 
 ## What's inside
 
-- `LongLongMap`: a compact primitive map interface for `long` keys and `long` values.
-- `LongObjectMap<T>`: a compact map interface for primitive `long` keys and generic object values.
+- `{K}{V}Map`: compact map interfaces for every key in `byte`, `short`, `char`, `int`, `long`,
+  `double` and every value in `byte`, `short`, `char`, `int`, `long`, `float`, `double`, `boolean`,
+  or a generic object (`LongLongMap`, `IntDoubleMap`, `LongObjectMap<T>`, ...).
 - Open-addressed maps with linear probing, Robin Hood hashing, and SwissTable-style probing.
-- Pluggable long hash functions: Murmur3 finalizer, Fibonacci hashing, XOR shift, and identity.
-- `LongLongRangeMap`: stores values over long ranges with closed or open bounds.
-- `LongObjectRangeMap<T>`: stores object values over long ranges.
+- Pluggable key hash functions (`KeyHashing`): Murmur3 finalizer, Fibonacci hashing, XOR shift,
+  and identity.
+- `{K}{V}RangeMap`: stores values over integral key ranges with closed or open bounds
+  (`LongLongRangeMap`, `IntObjectRangeMap<T>`, ...).
 - `LongLongRankingMap`: tracks values and returns leaderboard-style ranks.
 - JMH benchmarks for comparing map implementations and tuning tradeoffs.
 
@@ -47,12 +49,12 @@ Create a primitive hash map with a chosen strategy and hashing function:
 
 ```java
 import name.mrkandreev.mapsmith.LongLongMap;
-import name.mrkandreev.mapsmith.openaddressing.LongHashing;
+import name.mrkandreev.mapsmith.openaddressing.KeyHashing;
 import name.mrkandreev.mapsmith.openaddressing.LongLongMapFactory;
 import name.mrkandreev.mapsmith.openaddressing.MapSpecialization;
 
 LongLongMap balances =
-    LongLongMapFactory.create(MapSpecialization.SWISS_TABLE, 1_000, LongHashing.FIBONACCI);
+    LongLongMapFactory.create(MapSpecialization.SWISS_TABLE, 1_000, KeyHashing.FIBONACCI);
 
 balances.put(101L, 2_500L);
 balances.put(102L, 7_000L);
@@ -64,7 +66,7 @@ boolean exists = balances.containsKey(102L);
 Use a range map when values apply to spans of keys:
 
 ```java
-import name.mrkandreev.mapsmith.range.LongBoundType;
+import name.mrkandreev.mapsmith.range.BoundType;
 import name.mrkandreev.mapsmith.range.LongLongRangeMap;
 import name.mrkandreev.mapsmith.range.TreeLongLongRangeMap;
 
@@ -72,7 +74,7 @@ LongLongRangeMap tiers = new TreeLongLongRangeMap();
 
 tiers.put(0L, 999L, 1L);
 tiers.put(1_000L, 4_999L, 2L);
-tiers.put(5_000L, LongBoundType.CLOSED, 10_000L, LongBoundType.OPEN, 3L);
+tiers.put(5_000L, BoundType.CLOSED, 10_000L, BoundType.OPEN, 3L);
 
 long tier = tiers.getOrDefault(2_500L, -1L);
 ```
@@ -96,7 +98,10 @@ int entriesAfter = leaderboard.countAfter(20L);
 
 ## Modules
 
-- `mapsmith-core`: library code and tests.
+- `mapsmith-core`: library code and tests. Most classes are generated from templates; see
+  [Specializations](#specializations).
+- `mapsmith-codegen-annotations`: compile-only template annotations and intrinsics (not published).
+- `mapsmith-codegen`: the annotation processor that generates the specializations (not published).
 - `mapsmith-samples`: runnable examples for open-addressed maps, custom strategies, range maps, and
   ranking maps.
 - `mapsmith-benchmarks`: JMH benchmark suite.
@@ -121,17 +126,67 @@ Run one benchmark class:
 ./gradlew :mapsmith-benchmarks:jmh --args='LongLongMapBenchmark'
 ```
 
-Run object-value benchmark classes separately:
+The hash-map benchmarks are generated from `KVMapBenchmarkTemplate` (in
+`mapsmith-benchmarks/src/jmhTemplates`) by the same annotation processor as the library, giving one
+`{K}{V}MapBenchmark` for every `int`/`long`/`double` key and `int`/`long`/`double`/object value.
+Each class compares the generated primitive maps against the generic, boxed
+`java.util.HashMap<K, V>` (`mapKind=HASH_MAP`):
+
+- Single-key benchmarks, in nanoseconds per call, for each strategy with its default hash function:
+  `get` and `getMissing` look up random existing or missing keys, `containsKey` checks existing
+  keys, `getDependent` makes each lookup wait for the previous one to measure memory latency, and
+  `churn` removes and re-inserts an existing key.
+- Batch benchmarks, in passes over the whole map per second, for every strategy and hash function:
+  `getExisting` looks up every key and `putAll` fills a new presized map.
+
+For example, compare several pairs against the generic baseline:
 
 ```bash
-./gradlew :mapsmith-benchmarks:jmh --args='LongObjectMapBenchmark|LongObjectRangeMapBenchmark'
+./gradlew :mapsmith-benchmarks:jmh \
+  --args='(IntInt|LongObject|DoubleLong)MapBenchmark -p mapKind=SWISS_TABLE_FIBONACCI,HASH_MAP'
 ```
 
-Recent local results on an Apple M4 Pro with OpenJDK 25 show the primitive open-addressed maps
-outperforming `java.util.HashMap<Long, Long>` in the included `getExisting` and `putAll`
-benchmarks. The exact winner depends on workload, size, hashing function, and collision profile, so
-rerun the JMH suite on your own hardware before making performance-sensitive choices. The captured
-benchmark output is available in [mapsmith-benchmarks/results.md](mapsmith-benchmarks/results.md).
+Run the range-map benchmarks:
+
+```bash
+./gradlew :mapsmith-benchmarks:jmh --args='LongLongRangeMapBenchmark|LongObjectRangeMapBenchmark'
+```
+
+Recent local results on an Apple M4 Pro with OpenJDK 21 show the primitive maps ahead of the boxed
+`HashMap` on all `long`-key operations and, at 100,000 entries, on almost every key/value pair (up
+to about 2.6× on single-key calls and 4.4× on `putAll`). On small maps (1,000 entries) with `int` or
+`double` keys, `HashMap` is faster for single-key reads and missing-key lookups. The exact winner
+depends on workload, size, hashing function, and collision profile, so rerun the JMH suite on your
+own hardware before making performance-sensitive choices. The captured benchmark output is
+available in [mapsmith-benchmarks/results.md](mapsmith-benchmarks/results.md).
+
+## Specializations
+
+Every key/value combination is generated from a single template, in the spirit of
+[Immutables](https://immutables.github.io/). There is no string templating: a template is ordinary,
+compilable Java that is generic in a key type `K` and a value type `V`, and the `PrimitiveProcessor`
+annotation processor rewrites it once per type pair while `mapsmith-core` compiles.
+
+- Templates live in `mapsmith-core/src/templates/java` (tests in `src/testTemplates/java`), are named
+  `*Template`, and contain the token `KV` that becomes the type pair: `LinearProbingKVMapTemplate`
+  generates `LinearProbingLongLongMap`, `LinearProbingIntObjectMap<T>`, and so on.
+- `@Primitive.Template` marks a template. `@Primitive.Style` chooses the key and value kinds, the
+  naming pattern, the type used for object values, and the generated visibility. Like Immutables
+  styles, it can sit on the template, on a meta-annotation (`@HashMapMatrix`, `@RangeMapMatrix`), or
+  on a package, and the nearest one wins.
+- Type-dependent code goes through intrinsics such as `Primitive.<V>empty()`,
+  `Primitive.<K>equals(a, b)`, `Primitive.<K>hashBits(key)` or `Primitive.<V>newArray(n)`.
+  `if (Primitive.<V>isReference()) { ... }` keeps only the matching branch, and
+  `@Primitive.Only(values = Kind.OBJECT)` keeps a member only in matching specializations, so
+  generated classes carry no dead code.
+- Generated sources are written to `build/generated/sources/annotationProcessor`, are marked
+  `@Generated`, and are what ships in the jar, sources jar, and Javadoc. Templates are compiled for
+  type-checking only and are excluded from every artifact. Neither codegen module is a runtime or
+  published dependency.
+
+To add a container, write a template next to the package it belongs to and annotate it with an
+existing matrix style. To add a key or value kind, extend `Primitive.Kind`, its Java syntax in the
+processor's `KindSyntax` enum, and the matrix styles.
 
 ## Development
 
@@ -145,7 +200,22 @@ Useful commands:
 ```
 
 The build uses Java 21 toolchains, JUnit, AssertJ, Spotless, PMD, SpotBugs, Error Prone, JaCoCo,
-and JMH.
+sigtest, and JMH.
+
+### API compatibility
+
+Minor and patch releases are backward compatible with earlier releases of the same major version.
+`./gradlew check` (and CI on every pull request) enforces this with
+[sigtest](https://github.com/jtulach/netbeans-apitest): `:mapsmith-core:sigtestCheck` downloads
+the latest `mapsmith-core` release whose major version is `apiMajorVersion` from
+`gradle.properties`, records its public API, and checks the current jar against it in
+source-compatibility mode. Removing or changing a public type or member fails the build; additions
+are reported as warnings in `mapsmith-core/build/sigtest/report.txt`.
+
+- Until the first release of a major version exists, snapshots skip the check.
+- Releasing `X.0.0` needs no baseline. Any other release fails if its major version differs from
+  `apiMajorVersion` or no earlier `X.y` release can be found.
+- To make a breaking change, bump `apiMajorVersion` and release the next major version.
 
 ## License
 

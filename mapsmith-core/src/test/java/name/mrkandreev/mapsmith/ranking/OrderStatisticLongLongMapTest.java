@@ -69,6 +69,16 @@ class OrderStatisticLongLongMapTest {
   }
 
   @Test
+  void getsStoredValuesAndZeroForAbsentKeys() {
+    LongLongRankingMap map = new OrderStatisticLongLongMap();
+
+    map.put(10L, 100L);
+
+    assertThat(map.get(10L)).isEqualTo(100L);
+    assertThat(map.get(20L)).isZero();
+  }
+
+  @Test
   void returnsMissingRankForAbsentKeys() {
     LongLongRankingMap map = new OrderStatisticLongLongMap();
 

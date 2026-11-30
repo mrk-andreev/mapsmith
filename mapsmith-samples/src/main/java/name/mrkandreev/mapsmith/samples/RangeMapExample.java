@@ -1,6 +1,6 @@
 package name.mrkandreev.mapsmith.samples;
 
-import name.mrkandreev.mapsmith.range.LongBoundType;
+import name.mrkandreev.mapsmith.range.BoundType;
 import name.mrkandreev.mapsmith.range.LongLongRangeMap;
 import name.mrkandreev.mapsmith.range.TreeLongLongRangeMap;
 
@@ -12,7 +12,7 @@ public enum RangeMapExample {
 
     tiers.put(0L, 999L, 1L);
     tiers.put(1_000L, 4_999L, 2L);
-    tiers.put(5_000L, LongBoundType.CLOSED, 10_000L, LongBoundType.OPEN, 3L);
+    tiers.put(5_000L, BoundType.CLOSED, 10_000L, BoundType.OPEN, 3L);
 
     System.out.println("Range map");
     System.out.printf("score 750 tier = %d%n", tiers.get(750L));
