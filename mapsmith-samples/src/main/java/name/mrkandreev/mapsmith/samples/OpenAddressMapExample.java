@@ -1,7 +1,7 @@
 package name.mrkandreev.mapsmith.samples;
 
 import name.mrkandreev.mapsmith.LongLongMap;
-import name.mrkandreev.mapsmith.openaddressing.LongHashing;
+import name.mrkandreev.mapsmith.openaddressing.KeyHashing;
 import name.mrkandreev.mapsmith.openaddressing.LongLongMapFactory;
 import name.mrkandreev.mapsmith.openaddressing.MapSpecialization;
 
@@ -10,7 +10,7 @@ public enum OpenAddressMapExample {
 
   public static void main(String[] args) {
     LongLongMap balances =
-        LongLongMapFactory.create(MapSpecialization.SWISS_TABLE, 1_000, LongHashing.FIBONACCI);
+        LongLongMapFactory.create(MapSpecialization.SWISS_TABLE, 1_000, KeyHashing.FIBONACCI);
 
     balances.put(101L, 2_500L);
     balances.put(102L, 7_000L);

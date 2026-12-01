@@ -14,7 +14,7 @@ version =
     providers
         .gradleProperty("VERSION_NAME")
         .orElse(providers.environmentVariable("RELEASE_VERSION"))
-        .orElse("1.0-SNAPSHOT")
+        .orElse(providers.gradleProperty("apiMajorVersion").map { "$it.0-SNAPSHOT" })
         .get()
 
 repositories { mavenCentral() }

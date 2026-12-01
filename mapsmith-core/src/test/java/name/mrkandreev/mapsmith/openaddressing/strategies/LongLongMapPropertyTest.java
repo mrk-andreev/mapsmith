@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.function.IntFunction;
 import java.util.stream.Stream;
 import name.mrkandreev.mapsmith.LongLongMap;
-import name.mrkandreev.mapsmith.openaddressing.LongHashing;
+import name.mrkandreev.mapsmith.openaddressing.KeyHashing;
 import name.mrkandreev.mapsmith.openaddressing.LongLongOpenAddressMap;
 import name.mrkandreev.mapsmith.ranking.OrderStatisticLongLongMap;
 import net.jqwik.api.Arbitraries;
@@ -65,7 +65,7 @@ class LongLongMapPropertyTest {
   }
 
   private static Stream<MapImplementation> mapImplementations() {
-    return Stream.of(LongHashing.values())
+    return Stream.of(KeyHashing.values())
         .flatMap(
             hashing ->
                 Stream.of(

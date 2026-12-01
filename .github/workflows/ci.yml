@@ -25,5 +25,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Check API compatibility
+        run: ./gradlew :mapsmith-core:sigtestCheck
+
       - name: Check
         run: ./gradlew check
+
+      - name: Upload API compatibility report
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: sigtest-report
+          path: mapsmith-core/build/sigtest/report.txt
+          if-no-files-found: ignore

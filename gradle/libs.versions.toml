@@ -11,6 +11,7 @@ ktfmt = "0.61"
 maven-publish = "0.36.0"
 pmd = "7.25.0"
 picocli = "4.7.7"
+sigtest = "1.7"
 spotbugs-plugin = "6.5.6"
 spotless = "8.6.0"
 
@@ -21,6 +22,7 @@ jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
+sigtest = { module = "org.netbeans.tools:sigtest-maven-plugin", version.ref = "sigtest" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }

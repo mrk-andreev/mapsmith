@@ -3,4 +3,11 @@
   <Match>
     <Package name="~.*\.jmh_generated" />
   </Match>
+  <!-- Specialization templates are compiled only for type-checking and are never shipped. -->
+  <Match>
+    <Class name="~.*Template(\$.*)?" />
+  </Match>
+  <Match>
+    <Package name="name.mrkandreev.mapsmith.template" />
+  </Match>
 </FindBugsFilter>
