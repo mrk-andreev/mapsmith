@@ -141,6 +141,19 @@ class OrderStatisticLongLongMapTest {
     assertThat(delete.invoke(null, null, 1L, 20L)).isNull();
   }
 
+  @Test
+  void iteratesInRankOrderWithForEach() {
+    LongLongRankingMap map = new OrderStatisticLongLongMap();
+    map.put(10L, 1_200L);
+    map.put(20L, 3_400L);
+    map.put(30L, 2_100L);
+    map.put(15L, 2_100L);
+
+    List<Long> keys = new ArrayList<>();
+    map.forEach((key, value) -> keys.add(key));
+    assertThat(keys).containsExactly(20L, 15L, 30L, 10L);
+  }
+
   private static void assertRanks(LongLongRankingMap map, Map<Long, Long> expected) {
     List<Map.Entry<Long, Long>> ordered = new ArrayList<>(expected.entrySet());
     ordered.sort(

@@ -18,7 +18,7 @@ public final class KVMapFactoryTemplate {
    * @return new map
    */
   public static <K, V> KVMapTemplate<K, V> create(MapSpecialization specialization) {
-    return create(specialization, KeyHashing.MURMUR3_FINALIZER);
+    return create(specialization, KeyHashing.FIBONACCI);
   }
 
   /**
@@ -30,7 +30,7 @@ public final class KVMapFactoryTemplate {
    */
   public static <K, V> KVMapTemplate<K, V> create(
       MapSpecialization specialization, int expectedSize) {
-    return create(specialization, expectedSize, KeyHashing.MURMUR3_FINALIZER);
+    return create(specialization, expectedSize, KeyHashing.FIBONACCI);
   }
 
   /**

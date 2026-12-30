@@ -1,6 +1,8 @@
 package name.mrkandreev.mapsmith.openaddressing;
 
 import java.util.Objects;
+import name.mrkandreev.mapsmith.KVConsumerTemplate;
+import name.mrkandreev.mapsmith.KVFunctionTemplate;
 import name.mrkandreev.mapsmith.KVMapTemplate;
 import name.mrkandreev.mapsmith.codegen.Primitive;
 import name.mrkandreev.mapsmith.template.HashMapMatrix;
@@ -45,7 +47,7 @@ public final class KVOpenAddressMapTemplate<K, V> implements KVMapTemplate<K, V>
    */
   public KVOpenAddressMapTemplate(
       KVOpenAddressingStrategyTemplate<K, V> strategy, int expectedSize) {
-    this(strategy, expectedSize, KeyHashing.MURMUR3_FINALIZER);
+    this(strategy, expectedSize, KeyHashing.FIBONACCI);
   }
 
   /**
@@ -108,6 +110,33 @@ public final class KVOpenAddressMapTemplate<K, V> implements KVMapTemplate<K, V>
   @Override
   public void clear() {
     delegate.clear();
+  }
+
+  @Override
+  public void forEach(KVConsumerTemplate<K, V> action) {
+    delegate.forEach(action);
+  }
+
+  @Override
+  public V putIfAbsent(K key, V value) {
+    return delegate.putIfAbsent(key, value);
+  }
+
+  @Override
+  public V computeIfAbsent(K key, KVFunctionTemplate<K, V> mappingFunction) {
+    return delegate.computeIfAbsent(key, mappingFunction);
+  }
+
+  @Primitive.Only(
+      values = {
+        Primitive.Kind.INT,
+        Primitive.Kind.LONG,
+        Primitive.Kind.FLOAT,
+        Primitive.Kind.DOUBLE
+      })
+  @Override
+  public V addTo(K key, V delta) {
+    return delegate.addTo(key, delta);
   }
 
   @SuppressWarnings("unchecked")

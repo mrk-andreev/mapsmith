@@ -2,21 +2,23 @@ package name.mrkandreev.mapsmith.openaddressing.strategies;
 
 import java.util.Arrays;
 import java.util.Objects;
+import name.mrkandreev.mapsmith.KVConsumerTemplate;
+import name.mrkandreev.mapsmith.KVFunctionTemplate;
 import name.mrkandreev.mapsmith.KVMapTemplate;
 import name.mrkandreev.mapsmith.codegen.Primitive;
 import name.mrkandreev.mapsmith.openaddressing.KeyHashing;
 import name.mrkandreev.mapsmith.template.HashMapMatrix;
 
-/** A primitive {k}-to-{v} map using Robin Hood hashing. */
+/** A primitive {k}-to-{v} map using Robin Hood hashing with stored probe distances. */
 @Primitive.Template
 @HashMapMatrix
 public final class RobinHoodKVMapTemplate<K, V> implements KVMapTemplate<K, V> {
-  private static final byte EMPTY = 0;
-  private static final byte OCCUPIED = 1;
+  private static final int EMPTY = 0;
+  private static final int HOME_STATE = 1;
 
   private K[] keys;
   private V[] values;
-  private byte[] states;
+  private int[] states;
   private int mask;
   private int resizeThreshold;
   private int entryCount;
@@ -33,7 +35,7 @@ public final class RobinHoodKVMapTemplate<K, V> implements KVMapTemplate<K, V> {
    * @param expectedSize expected entry count
    */
   public RobinHoodKVMapTemplate(int expectedSize) {
-    this(expectedSize, KeyHashing.MURMUR3_FINALIZER);
+    this(expectedSize, KeyHashing.FIBONACCI);
   }
 
   /**
@@ -105,84 +107,143 @@ public final class RobinHoodKVMapTemplate<K, V> implements KVMapTemplate<K, V> {
     entryCount = 0;
   }
 
+  @Override
+  @SuppressWarnings("unchecked")
+  public void forEach(KVConsumerTemplate<K, V> action) {
+    Objects.requireNonNull(action, "action must not be null");
+    int[] localStates = states;
+    K[] localKeys = keys;
+    V[] localValues = values;
+    for (int i = 0; i < localStates.length; i++) {
+      if (localStates[i] != EMPTY) {
+        action.accept(localKeys[i], Primitive.<V>cast(localValues[i]));
+      }
+    }
+  }
+
+  @Override
+  public V putIfAbsent(K key, V value) {
+    int index = findIndex(key);
+    if (index >= 0) {
+      return valueAt(index);
+    }
+    put(key, value);
+    return Primitive.<V>empty();
+  }
+
+  @Override
+  public V computeIfAbsent(K key, KVFunctionTemplate<K, V> mappingFunction) {
+    Objects.requireNonNull(mappingFunction, "mappingFunction must not be null");
+    int index = findIndex(key);
+    if (index >= 0) {
+      return valueAt(index);
+    }
+    V computed = mappingFunction.apply(key);
+    put(key, computed);
+    return computed;
+  }
+
+  @Primitive.Only(
+      values = {
+        Primitive.Kind.INT,
+        Primitive.Kind.LONG,
+        Primitive.Kind.FLOAT,
+        Primitive.Kind.DOUBLE
+      })
+  @Override
+  public V addTo(K key, V delta) {
+    int index = findIndex(key);
+    if (index >= 0) {
+      V updated = Primitive.<V>add(valueAt(index), delta);
+      values[index] = updated;
+      return updated;
+    }
+    put(key, delta);
+    return delta;
+  }
+
   private int findIndex(K key) {
-    long hash = hashing.hash(Primitive.<K>hashBits(key));
-    int index = (int) hash & mask;
+    int[] localStates = states;
+    K[] localKeys = keys;
+    int localMask = mask;
+    int index = (int) hashing.hash(Primitive.<K>hashBits(key)) & localMask;
     int distance = 0;
 
     while (true) {
-      if (states[index] == EMPTY) {
+      int state = localStates[index];
+      if (state <= distance) {
         return -1;
       }
-      if (Primitive.<K>equals(keys[index], key)) {
+      if (Primitive.<K>equals(localKeys[index], key)) {
         return index;
       }
-      if (probeDistance(index, keys[index]) < distance) {
-        return -1;
-      }
 
-      index = (index + 1) & mask;
+      index = (index + 1) & localMask;
       distance++;
     }
   }
 
   private V putWithoutResize(K key, V value) {
+    int[] localStates = states;
+    K[] localKeys = keys;
+    V[] localValues = values;
+    int localMask = mask;
     K currentKey = key;
     V currentValue = value;
-    int index = (int) hashing.hash(Primitive.<K>hashBits(currentKey)) & mask;
-    int distance = 0;
+    int index = (int) hashing.hash(Primitive.<K>hashBits(currentKey)) & localMask;
+    int distance = 1;
 
     while (true) {
-      if (states[index] == EMPTY) {
-        states[index] = OCCUPIED;
-        keys[index] = currentKey;
-        values[index] = currentValue;
+      int state = localStates[index];
+      if (state == EMPTY) {
+        localStates[index] = distance;
+        localKeys[index] = currentKey;
+        localValues[index] = currentValue;
         entryCount++;
         return Primitive.<V>empty();
       }
-      if (Primitive.<K>equals(keys[index], currentKey)) {
+      if (Primitive.<K>equals(localKeys[index], currentKey)) {
         V previousValue = valueAt(index);
-        values[index] = currentValue;
+        localValues[index] = currentValue;
         return previousValue;
       }
 
-      int existingDistance = probeDistance(index, keys[index]);
-      if (existingDistance < distance) {
-        K swappedKey = keys[index];
+      if (state < distance) {
+        K swappedKey = localKeys[index];
         V swappedValue = valueAt(index);
-        keys[index] = currentKey;
-        values[index] = currentValue;
+        localStates[index] = distance;
+        localKeys[index] = currentKey;
+        localValues[index] = currentValue;
         currentKey = swappedKey;
         currentValue = swappedValue;
-        distance = existingDistance;
+        distance = state;
       }
 
-      index = (index + 1) & mask;
+      index = (index + 1) & localMask;
       distance++;
     }
   }
 
   private void backwardShift(int deletedIndex) {
+    int[] localStates = states;
+    K[] localKeys = keys;
+    V[] localValues = values;
+    int localMask = mask;
     int index = deletedIndex;
-    int nextIndex = (index + 1) & mask;
+    int nextIndex = (index + 1) & localMask;
 
-    while (states[nextIndex] == OCCUPIED && probeDistance(nextIndex, keys[nextIndex]) > 0) {
-      keys[index] = keys[nextIndex];
-      values[index] = values[nextIndex];
-      states[index] = OCCUPIED;
+    while (localStates[nextIndex] > HOME_STATE) {
+      localKeys[index] = localKeys[nextIndex];
+      localValues[index] = localValues[nextIndex];
+      localStates[index] = localStates[nextIndex] - 1;
       index = nextIndex;
-      nextIndex = (nextIndex + 1) & mask;
+      nextIndex = (nextIndex + 1) & localMask;
     }
 
     if (Primitive.<V>isReference()) {
       clearValue(index);
     }
-    states[index] = EMPTY;
-  }
-
-  private int probeDistance(int index, K key) {
-    int idealIndex = (int) hashing.hash(Primitive.<K>hashBits(key)) & mask;
-    return (index - idealIndex) & mask;
+    localStates[index] = EMPTY;
   }
 
   private void ensureInsertCapacity() {
@@ -196,12 +257,12 @@ public final class RobinHoodKVMapTemplate<K, V> implements KVMapTemplate<K, V> {
   private void rehash(int capacity) {
     K[] oldKeys = keys;
     V[] oldValues = values;
-    byte[] oldStates = states;
+    int[] oldStates = states;
 
     allocate(capacity);
 
     for (int i = 0; i < oldStates.length; i++) {
-      if (oldStates[i] == OCCUPIED) {
+      if (oldStates[i] != EMPTY) {
         putWithoutResize(oldKeys[i], Primitive.<V>cast(oldValues[i]));
       }
     }
@@ -210,7 +271,7 @@ public final class RobinHoodKVMapTemplate<K, V> implements KVMapTemplate<K, V> {
   private void allocate(int capacity) {
     keys = Primitive.<K>newArray(capacity);
     values = Primitive.<V>newArray(capacity);
-    states = new byte[capacity];
+    states = new int[capacity];
     mask = capacity - 1;
     resizeThreshold = HashSupport.computeResizeThreshold(capacity);
     entryCount = 0;

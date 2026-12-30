@@ -152,10 +152,19 @@ Run the range-map benchmarks:
 ./gradlew :mapsmith-benchmarks:jmh --args='LongLongRangeMapBenchmark|LongObjectRangeMapBenchmark'
 ```
 
-Recent local results on an Apple M4 Pro with OpenJDK 21 show the primitive maps ahead of the boxed
-`HashMap` on all `long`-key operations and, at 100,000 entries, on almost every key/value pair (up
-to about 2.6× on single-key calls and 4.4× on `putAll`). On small maps (1,000 entries) with `int` or
-`double` keys, `HashMap` is faster for single-key reads and missing-key lookups. The exact winner
+Run the competitor benchmarks (comparing mapsmith against Agrona, fastutil, HPPC, Eclipse
+Collections, and `java.util.HashMap`):
+
+```bash
+./gradlew :mapsmith-benchmarks:jmh \
+  --args='(LongLong|IntInt|LongObject)CompetitorBenchmark'
+```
+
+Recent local results on an Apple M4 Pro with OpenJDK 21 show mapsmith's SWAR `SWISS_TABLE`
+leading all tested libraries on `getMissing` (1.64–2.17 ns/key, 2.2–4.9× faster than competitors)
+and `churn` (9.24–11.46 ns/key on `LongLong`), while `LINEAR_PROBING` leads on `putAll` (1.52–1.98
+ns/key at 1,000 entries) and `LongObject` `getExisting` at 100,000 entries (2.08 ns/key), and beats
+Agrona, fastutil, and HPPC on `getDependent` for `LongLong` and `LongObject`. The exact winner
 depends on workload, size, hashing function, and collision profile, so rerun the JMH suite on your
 own hardware before making performance-sensitive choices. The captured benchmark output is
 available in [mapsmith-benchmarks/results.md](mapsmith-benchmarks/results.md).

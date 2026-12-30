@@ -22,6 +22,133 @@ The following results were captured on:
 The summaries below show the fastest generated map for each pair in **nanoseconds per key** (lower
 is better) and its speedup over the boxed `HashMap` baseline (higher is better).
 
+## Competitor benchmarks
+
+Dedicated competitor suites (`LongLongCompetitorBenchmark`, `IntIntCompetitorBenchmark`,
+`LongObjectCompetitorBenchmark`) compare mapsmith's default-hashed strategies (`KeyHashing.FIBONACCI`)
+against **Agrona** (`2.7.2`), **fastutil** (`8.5.19`), **HPPC** (`0.12.0`), **Eclipse Collections**
+(`13.0.0`), and `java.util.HashMap` (`-f 1 -wi 3 -i 3 -w 400ms -r 400ms`, all values in **ns/key**,
+lower is better):
+
+```bash
+./gradlew :mapsmith-benchmarks:jmh \
+  --args='(LongLong|IntInt|LongObject)CompetitorBenchmark -f 1 -wi 3 -i 3 -w 400ms -r 400ms'
+```
+
+### `LongLong` (1,000 / 100,000 entries)
+
+| Library | `get` | `getDependent` | `getMissing` | `containsKey` | `churn` | `getExisting` | `putAll` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `MAPSMITH_LINEAR_PROBING` | 2.86 / 2.13 | 6.25 / 12.10 | 5.53 / 3.35 | 1.88 / 1.82 | 17.58 / 16.46 | 1.48 / **1.71** | **1.96** / **3.54** |
+| `MAPSMITH_ROBIN_HOOD` | 3.39 / 3.32 | 6.67 / 14.35 | 3.15 / 2.17 | 3.43 / 2.84 | 12.77 / 13.21 | 1.34 / 2.94 | 3.34 / 4.95 |
+| `MAPSMITH_SWISS_TABLE` | 2.59 / 4.05 | 10.09 / 21.48 | **1.65** / **2.06** | 2.49 / 3.35 | **9.24** / **11.46** | 3.85 / 3.74 | 3.47 / 4.17 |
+| `AGRONA` | 3.23 / 2.29 | 8.89 / 14.62 | 5.45 / 3.64 | 3.67 / 2.93 | 21.99 / 17.79 | 1.70 / 2.91 | 4.49 / 12.43 |
+| `FASTUTIL` | 1.91 / 2.37 | 6.67 / 13.02 | 5.74 / 4.35 | 1.83 / **1.56** | 17.70 / 17.90 | 1.25 / 1.76 | 2.28 / 4.07 |
+| `HPPC` | 2.67 / 2.55 | 6.31 / 12.72 | 4.11 / 2.83 | 2.33 / 1.93 | 19.10 / 16.64 | 1.15 / 2.34 | 2.02 / 3.80 |
+| `ECLIPSE_COLLECTIONS` | **1.75** / **1.96** | **5.29** / **11.11** | 5.05 / 3.69 | **1.73** / 1.80 | 10.47 / 13.09 | **1.11** / 2.27 | 2.83 / 3.86 |
+| `HASH_MAP` | 5.09 / 5.06 | 12.59 / 31.21 | 5.61 / 3.86 | 5.46 / 5.70 | 24.72 / 41.00 | 2.42 / 6.68 | 7.31 / 12.28 |
+
+### `IntInt` (1,000 / 100,000 entries)
+
+| Library | `get` | `getDependent` | `getMissing` | `containsKey` | `churn` | `getExisting` | `putAll` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `MAPSMITH_LINEAR_PROBING` | 3.02 / 2.29 | 6.81 / 11.18 | 4.63 / 2.46 | 2.74 / 2.10 | 19.76 / 15.26 | 1.22 / **1.55** | **1.51** / **2.76** |
+| `MAPSMITH_ROBIN_HOOD` | 3.43 / 2.96 | 6.64 / 12.82 | 4.93 / 3.46 | 3.60 / 3.70 | 12.93 / 12.21 | 1.37 / 2.87 | 3.15 / 4.54 |
+| `MAPSMITH_SWISS_TABLE` | 2.68 / 3.94 | 10.24 / 19.81 | **1.74** / **2.17** | 2.54 / 3.40 | 12.27 / 12.47 | 2.01 / 3.52 | 3.34 / 5.12 |
+| `AGRONA` | 3.04 / 2.07 | 8.33 / 12.91 | 5.23 / 3.94 | 3.20 / 2.76 | 21.17 / 17.81 | 1.63 / 2.69 | 3.68 / 11.35 |
+| `FASTUTIL` | **1.76** / **2.03** | 6.11 / 10.95 | 4.81 / 3.90 | 1.84 / **1.57** | 16.28 / 15.79 | 1.18 / 2.19 | 1.69 / 2.90 |
+| `HPPC` | 2.58 / 2.54 | 6.08 / 11.04 | 4.25 / 2.99 | 2.21 / 1.67 | 16.96 / 15.31 | **1.12** / 2.37 | 1.60 / 2.81 |
+| `ECLIPSE_COLLECTIONS` | 1.99 / 2.30 | **5.73** / **10.48** | 3.69 / 4.28 | **1.53** / 1.60 | **10.12** / **10.55** | 1.16 / 1.91 | 4.38 / 2.77 |
+| `HASH_MAP` | 2.49 / 4.17 | 9.45 / 26.22 | 2.78 / 3.76 | 2.25 / 3.66 | 21.41 / 30.47 | 2.27 / 4.14 | 7.99 / 9.54 |
+
+### Retained heap footprint (`LongLong`, 100,000 entries, G1GC)
+
+| Library | Total heap | Bytes / entry |
+|---|---:|---:|
+| `MAPSMITH_LINEAR_PROBING` | **5,101 KB** | **52.2 B** |
+| `AGRONA` | 5,120 KB | 52.4 B |
+| `ECLIPSE_COLLECTIONS` | 5,368 KB | 55.0 B |
+| `HPPC` | 6,145 KB | 62.9 B |
+| `FASTUTIL` | 6,145 KB | 62.9 B |
+| `MAPSMITH_SWISS_TABLE` | 6,400 KB | 65.5 B |
+| `MAPSMITH_ROBIN_HOOD` | 8,192 KB | 83.9 B |
+| `HASH_MAP` | 9,881 KB | 101.2 B |
+
+### `LongLongRangeMap` vs Guava `TreeRangeMap` (`33.8.0-jre`, ns/key, lower is better)
+
+```bash
+./gradlew :mapsmith-benchmarks:jmh \
+  --args='LongLongRangeMapCompetitorBenchmark -f 1 -wi 3 -i 3 -w 400ms -r 400ms'
+```
+
+| Operation | 1,000: `TreeLongLongRangeMap` | 1,000: Guava `TreeRangeMap` | Speedup | 100,000: `TreeLongLongRangeMap` | 100,000: Guava `TreeRangeMap` | Speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| `getExisting` | **15.10** | 19.19 | 1.27× | **51.82** | 61.31 | 1.18× |
+| `getMissing` | **14.90** | 20.55 | 1.38× | **54.22** | 73.66 | 1.36× |
+| `containsExisting` | **14.97** | 19.04 | 1.27× | **52.93** | 63.12 | 1.19× |
+| `putAll` | **86.92** | 258.92 | 2.98× | **187.27** | 482.88 | 2.58× |
+| `putCoalescingAll` | **148.60** | 243.49 | 1.64× | **275.15** | 611.55 | 2.22× |
+| `putOverlappingAll` | **106.31** | 218.30 | 2.05× | **232.87** | 376.00 | 1.61× |
+| `removeAll` | **34.51** | 84.49 | 2.45× | **53.71** | 135.56 | 2.52× |
+
+### Extra operations, high load, and adversarial key distributions (`LongLong`)
+
+#### `putUpdate`, `removeMissing`, and `clearMap` (1,000 / 100,000 entries)
+
+| Library | `putUpdate` (ns) | `removeMissing` (ns) | `clearMap` (µs) |
+|---|---:|---:|---:|
+| `MAPSMITH_LINEAR_PROBING` | 2.17 / 3.22 | 5.72 / 4.68 | 0.237 / 48.70 |
+| `MAPSMITH_ROBIN_HOOD` | 4.24 / 4.93 | 3.76 / 3.27 | 0.081 / 4.28 |
+| `MAPSMITH_SWISS_TABLE` | 3.72 / 6.35 | **1.66** / **2.04** | **0.023** / **3.41** |
+| `AGRONA` | 4.16 / 3.51 | 6.38 / 4.48 | 0.240 / 48.50 |
+| `FASTUTIL` | 2.16 / 3.79 | 5.84 / 4.98 | 0.125 / 24.25 |
+| `HPPC` | 3.15 / **3.12** | 5.07 / 3.79 | 0.120 / 24.40 |
+| `ECLIPSE_COLLECTIONS` | **2.00** / 3.32 | 4.72 / 3.79 | 0.246 / 48.78 |
+| `HASH_MAP` | 13.05 / 17.80 | 6.39 / 6.42 | 0.348 / 40.30 |
+
+#### Key distributions and load-factor stress (`LongLongStressCompetitorBenchmark`)
+
+Power-of-two open-addressed tables can look artificially fast on uniform random keys at low fill
+ratios. `LongLongStressCompetitorBenchmark` tests three distributions near the 2/3 resize threshold
+(~61% fill ratio):
+
+- **`RANDOM` (160,000 entries in a 262,144-slot table):** uniform 64-bit random keys at ~61% load
+  (compared to ~38% at 100,000 entries), where probe chains are longer and probing strategy matters
+  more.
+- **`STRIDE_256` (20,000 entries, keys `(i + 1) * 256`):** models aligned addresses, page/block
+  offsets, or quantized timestamps whose low 8 bits are always zero. Hash functions that rely on
+  unmixed low bits cluster into a fraction of the table.
+- **`HIGH_WORD` (20,000 entries, keys `(i + 1) << 32`):** models composite 64-bit keys where the
+  varying portion sits in the upper 32 bits (such as `(epoch << 32) | shardId` with a fixed shard).
+  Hash functions that only mix or mask the lower 32 bits collapse every key onto the same bucket.
+
+`mapsmith`'s default `KeyHashing.FIBONACCI` multiplies by the 64-bit golden-ratio constant and XORs
+the upper 32 bits into the lower 32 bits (`h = k * 0x9e3779b97f4a7c15L; h ^ (h >>> 32)`), keeping
+both `STRIDE_256` and `HIGH_WORD` evenly distributed across the table (ns/op, lower is better):
+
+| Library | `RANDOM` 160k (`get` / `getDep` / `getMiss`) | `STRIDE_256` 20k (`get` / `getDep` / `getMiss`) | `HIGH_WORD` 20k (`get` / `getDep` / `getMiss`) |
+|---|---:|---:|---:|
+| `MAPSMITH_LINEAR_PROBING` | 2.58 / 12.45 / 10.38 | 3.90 / 11.29 / 10.53 | **1.76** / 10.17 / 3.51 |
+| `MAPSMITH_ROBIN_HOOD` | 7.60 / 18.54 / 4.66 | 9.09 / 16.02 / 5.06 | 2.43 / 10.66 / 4.40 |
+| `MAPSMITH_SWISS_TABLE` | 4.13 / 20.64 / **2.16** | 3.31 / 14.37 / **3.09** | 3.26 / 14.12 / **1.57** |
+| `ECLIPSE_COLLECTIONS` | **2.02** / **11.91** / 2.25 | 2.93 / 12.42 / 4.60 | 2.76 / 12.62 / 4.25 |
+| `FASTUTIL` | 3.24 / 13.55 / 9.33 | **2.51** / **10.77** / 8.78 | 2.40 / 10.78 / 8.65 |
+| `HPPC` | 5.51 / 14.72 / 7.17 | 4.63 / 12.16 / 7.65 | 1.94 / **10.13** / 2.34 |
+| `AGRONA` | 6.33 / 15.78 / 9.21 | 6.00 / 13.77 / 8.46 | 5.78 / 13.52 / 10.28 |
+
+### `LongObject` (1,000 / 100,000 entries)
+
+| Library | `get` | `getDependent` | `getMissing` | `containsKey` | `churn` | `getExisting` | `putAll` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `MAPSMITH_LINEAR_PROBING` | 2.05 / 2.33 | 8.46 / 21.65 | 5.49 / 2.55 | 1.74 / 1.79 | 23.74 / 24.06 | 1.43 / **2.08** | 3.12 / **4.41** |
+| `MAPSMITH_ROBIN_HOOD` | 2.93 / 3.03 | 8.50 / 23.30 | 3.06 / 2.59 | 3.20 / 2.70 | 20.59 / 18.34 | 1.58 / 3.66 | 3.98 / 5.76 |
+| `MAPSMITH_SWISS_TABLE` | 2.70 / 4.03 | 11.75 / 30.25 | **1.64** / **2.05** | 2.61 / 3.36 | **11.84** / 16.14 | 4.12 / 4.53 | 4.28 / 5.33 |
+| `AGRONA` | 3.06 / 2.73 | 10.64 / 24.20 | 8.04 / 3.13 | 2.99 / 2.30 | 25.52 / 25.31 | 1.63 / 2.82 | 4.96 / 13.65 |
+| `FASTUTIL` | 2.01 / **2.20** | 9.23 / 22.21 | 4.97 / 4.50 | 1.64 / 1.82 | 23.37 / 22.10 | 1.50 / 2.60 | 6.26 / 4.64 |
+| `HPPC` | 2.69 / 2.56 | 8.52 / 22.11 | 4.60 / 2.53 | 1.99 / **1.60** | 22.70 / 20.20 | **1.42** / 2.48 | **2.85** / **4.41** |
+| `ECLIPSE_COLLECTIONS` | **1.85** / 2.39 | **7.41** / **21.16** | 3.89 / 4.23 | **1.48** / 1.61 | 12.24 / **13.92** | 1.53 / 2.37 | 3.14 / 4.96 |
+| `HASH_MAP` | 4.77 / 6.05 | 12.64 / 29.69 | 6.09 / 5.51 | 5.27 / 4.22 | 19.22 / 28.71 | 10.80 / 5.32 | 8.69 / 11.16 |
+
 ## Single-key operations
 
 One call per benchmark invocation (JMH average time), with keys taken in a random order from 65,536

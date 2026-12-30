@@ -296,6 +296,164 @@ class KVMapImplementationTestTemplate<K, V> {
     }
   }
 
+  @ParameterizedTest
+  @MethodSource(MAP_IMPLEMENTATIONS)
+  void iteratesEntriesWithForEach(String name, IntFunction<KVMapTemplate<K, V>> maps) {
+    KVMapTemplate<K, V> map = maps.apply(4);
+    map.put(k(1), v(20));
+    map.put(k(2), v(30));
+
+    Map<K, V> withoutZero = new HashMap<>();
+    map.forEach(withoutZero::put);
+    assertThat(withoutZero).as(name).hasSize(2);
+
+    map.put(k(0), v(10));
+    Map<K, V> visited = new HashMap<>();
+    map.forEach(visited::put);
+
+    assertThat(visited).as(name).hasSize(3);
+    assertThat(visited.get(k(0))).isEqualTo(v(10));
+    assertThat(visited.get(k(1))).isEqualTo(v(20));
+    assertThat(visited.get(k(2))).isEqualTo(v(30));
+    assertThatThrownBy(() -> map.forEach(null))
+        .isInstanceOf(NullPointerException.class)
+        .hasMessage("action must not be null");
+  }
+
+  @ParameterizedTest
+  @MethodSource(MAP_IMPLEMENTATIONS)
+  void supportsPutIfAbsentAndComputeIfAbsent(String name, IntFunction<KVMapTemplate<K, V>> maps) {
+    KVMapTemplate<K, V> map = maps.apply(4);
+
+    assertThat(map.putIfAbsent(k(0), v(10))).as(name).isEqualTo(Primitive.<V>empty());
+    assertThat(map.putIfAbsent(k(0), v(99))).isEqualTo(v(10));
+    assertThat(map.putIfAbsent(k(5), v(50))).isEqualTo(Primitive.<V>empty());
+    assertThat(map.putIfAbsent(k(5), v(99))).isEqualTo(v(50));
+
+    int[] calls = new int[1];
+    assertThat(
+            map.computeIfAbsent(
+                k(5),
+                key -> {
+                  calls[0]++;
+                  return v(77);
+                }))
+        .isEqualTo(v(50));
+    assertThat(calls[0]).isZero();
+
+    assertThat(
+            map.computeIfAbsent(
+                k(0),
+                key -> {
+                  calls[0]++;
+                  return v(77);
+                }))
+        .isEqualTo(v(10));
+    assertThat(calls[0]).isZero();
+
+    map.remove(k(0));
+    assertThat(
+            map.computeIfAbsent(
+                k(0),
+                key -> {
+                  calls[0]++;
+                  return v(11);
+                }))
+        .isEqualTo(v(11));
+    assertThat(calls[0]).isEqualTo(1);
+
+    assertThat(
+            map.computeIfAbsent(
+                k(6),
+                key -> {
+                  calls[0]++;
+                  return v(60);
+                }))
+        .isEqualTo(v(60));
+    assertThat(calls[0]).isEqualTo(2);
+
+    assertThatThrownBy(() -> map.computeIfAbsent(k(1), null))
+        .isInstanceOf(NullPointerException.class)
+        .hasMessage("mappingFunction must not be null");
+  }
+
+  @Primitive.Only(
+      values = {
+        Primitive.Kind.INT,
+        Primitive.Kind.LONG,
+        Primitive.Kind.FLOAT,
+        Primitive.Kind.DOUBLE
+      })
+  @ParameterizedTest
+  @MethodSource(MAP_IMPLEMENTATIONS)
+  void supportsAddToForNumericValues(String name, IntFunction<KVMapTemplate<K, V>> maps) {
+    KVMapTemplate<K, V> map = maps.apply(4);
+
+    assertThat(map.addTo(k(0), v(5))).as(name).isEqualTo(v(5));
+    assertThat(map.addTo(k(0), v(3))).isEqualTo(Primitive.<V>add(v(5), v(3)));
+    assertThat(map.addTo(k(7), v(4))).isEqualTo(v(4));
+    assertThat(map.addTo(k(7), v(6))).isEqualTo(Primitive.<V>add(v(4), v(6)));
+    assertThat(map.size()).isEqualTo(2);
+  }
+
+  @Test
+  void defaultMapMethodsWorkOnMinimalImplementations() {
+    Map<K, V> backing = new HashMap<>();
+    KVMapTemplate<K, V> minimal =
+        new KVMapTemplate<>() {
+          @Override
+          public int size() {
+            return backing.size();
+          }
+
+          @Override
+          public boolean containsKey(K key) {
+            return backing.containsKey(key);
+          }
+
+          @Override
+          public V get(K key) {
+            return backing.getOrDefault(key, Primitive.<V>empty());
+          }
+
+          @Override
+          public V getOrDefault(K key, V defaultValue) {
+            return backing.getOrDefault(key, defaultValue);
+          }
+
+          @Override
+          public V put(K key, V value) {
+            return orElse(backing.put(key, value), Primitive.<V>empty());
+          }
+
+          @Override
+          public V remove(K key) {
+            return orElse(backing.remove(key), Primitive.<V>empty());
+          }
+
+          @Override
+          public void clear() {
+            backing.clear();
+          }
+        };
+
+    assertThat(minimal.putIfAbsent(k(1), v(10))).isEqualTo(Primitive.<V>empty());
+    assertThat(minimal.putIfAbsent(k(1), v(20))).isEqualTo(v(10));
+    assertThat(minimal.computeIfAbsent(k(1), key -> v(99))).isEqualTo(v(10));
+    assertThat(minimal.computeIfAbsent(k(2), key -> v(20))).isEqualTo(v(20));
+    if (Primitive.<V>is(
+        Primitive.Kind.INT, Primitive.Kind.LONG, Primitive.Kind.FLOAT, Primitive.Kind.DOUBLE)) {
+      assertThat(minimal.addTo(k(3), v(5))).isEqualTo(v(5));
+      assertThat(minimal.addTo(k(3), v(2))).isEqualTo(Primitive.<V>add(v(5), v(2)));
+    }
+    assertThatThrownBy(() -> minimal.forEach((key, value) -> {}))
+        .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  private static <X> X orElse(X value, X fallback) {
+    return value == null ? fallback : value;
+  }
+
   private K k(long seed) {
     return Primitive.<K>value(seed);
   }
