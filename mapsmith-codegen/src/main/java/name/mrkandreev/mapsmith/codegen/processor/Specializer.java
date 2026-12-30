@@ -61,7 +61,12 @@ final class Specializer extends TreePathScanner<Void, Void> {
   private static final Pattern CODEGEN_ANNOTATION =
       Pattern.compile("(" + Pattern.quote(CODEGEN_PACKAGE) + ")?Primitive\\.(Template|Style|Only)");
   private static final char ANNOTATION_MARK = '@';
-  private static final Set<String> CONDITIONS = Set.of("isReference", "isFloatingPoint", "is");
+  private static final String IS_SAME_KIND = "isSameKind";
+  private static final String SAME_KIND_ATTRIBUTE = "sameKind";
+  private static final String SAME_MATCH = "SAME";
+  private static final String DIFFERENT_MATCH = "DIFFERENT";
+  private static final Set<String> CONDITIONS =
+      Set.of("isReference", "isFloatingPoint", "is", IS_SAME_KIND);
   private static final Pattern WORD = Pattern.compile("\\b[A-Za-z_][A-Za-z0-9_]*\\b");
   private static final Pattern IMPORT =
       Pattern.compile("(?m)^import\\s+(static\\s+)?([\\w.]+?)(\\.\\*)?\\s*;[ \\t]*\\n?");
@@ -328,17 +333,21 @@ final class Specializer extends TreePathScanner<Void, Void> {
     if (intrinsic == null || !CONDITIONS.contains(intrinsic)) {
       return super.visitIf(node, null);
     }
-    Kind kind = witness(invocation);
-    if (kind == null) {
-      return null;
+    boolean result;
+    if (IS_SAME_KIND.equals(intrinsic)) {
+      result = key == value;
+    } else {
+      Kind kind = witness(invocation);
+      if (kind == null) {
+        return null;
+      }
+      result =
+          switch (intrinsic) {
+            case "isReference" -> kind == Kind.OBJECT;
+            case "isFloatingPoint" -> KindSyntax.of(kind).isFloatingPoint();
+            default -> kindsOf(invocation.getArguments()).contains(kind);
+          };
     }
-
-    boolean result =
-        switch (intrinsic) {
-          case "isReference" -> kind == Kind.OBJECT;
-          case "isFloatingPoint" -> KindSyntax.of(kind).isFloatingPoint();
-          default -> kindsOf(invocation.getArguments()).contains(kind);
-        };
     StatementTree chosen = result != negate ? node.getThenStatement() : node.getElseStatement();
     if (chosen == null) {
       deleteLines(start(node), end(node));
@@ -510,6 +519,16 @@ final class Specializer extends TreePathScanner<Void, Void> {
         }
         String attribute = assignment.getVariable().toString();
         ExpressionTree expression = assignment.getExpression();
+        if (SAME_KIND_ATTRIBUTE.equals(attribute)) {
+          String matchName = simpleName(expression);
+          if (SAME_MATCH.equals(matchName) && key != value) {
+            return false;
+          }
+          if (DIFFERENT_MATCH.equals(matchName) && key == value) {
+            return false;
+          }
+          continue;
+        }
         Set<Kind> kinds =
             kindsOf(
                 expression instanceof NewArrayTree array
@@ -641,6 +660,13 @@ final class Specializer extends TreePathScanner<Void, Void> {
         }
         yield new Expansion(
             KindSyntax.of(kind).boxed + ("min".equals(name) ? ".MIN_VALUE" : ".MAX_VALUE"), ATOM);
+      }
+      case "add" -> {
+        if (!KindSyntax.of(kind).isNumeric()) {
+          yield unsupported(node, name, kind);
+        }
+        yield new Expansion(
+            operand(args.get(0), ADDITIVE) + " + " + operand(args.get(1), ADDITIVE + 1), ADDITIVE);
       }
       case "increment", "decrement" -> {
         if (!KindSyntax.of(kind).isIntegral()) {

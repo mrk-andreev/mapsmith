@@ -576,6 +576,53 @@ class PrimitiveProcessorTest {
     assertThat(result.errors()).anyMatch(error -> error.contains("only supported on top-level"));
   }
 
+  @Test
+  void specializesSameKindConditionsAndOnlyFilters() {
+    TemplateCompiler.Result result =
+        compile(
+            Map.of(
+                "demo/KVLayoutTemplate.java",
+                """
+                package demo;
+
+                import name.mrkandreev.mapsmith.codegen.Primitive;
+                import name.mrkandreev.mapsmith.codegen.Primitive.Kind;
+
+                @Primitive.Template
+                @Primitive.Style(
+                    keys = {Kind.LONG},
+                    values = {Kind.LONG, Kind.INT})
+                final class KVLayoutTemplate<K, V> {
+                  @Primitive.Only(sameKind = Primitive.KindMatch.SAME)
+                  private final int sameOnly = 1;
+
+                  @Primitive.Only(sameKind = Primitive.KindMatch.DIFFERENT)
+                  private final int diffOnly = 2;
+
+                  @Primitive.Only(sameKind = Primitive.KindMatch.ANY)
+                  private final int anyKind = 3;
+
+                  int mode() {
+                    if (Primitive.isSameKind()) {
+                      return sameOnly + anyKind;
+                    } else {
+                      return diffOnly + anyKind;
+                    }
+                  }
+                }
+                """));
+
+    assertThat(result.success()).withFailMessage(String.join("\n", result.errors())).isTrue();
+    assertThat(result.source("demo/LongLongLayout.java"))
+        .contains("sameOnly")
+        .contains("anyKind")
+        .doesNotContain("diffOnly");
+    assertThat(result.source("demo/LongIntLayout.java"))
+        .contains("diffOnly")
+        .contains("anyKind")
+        .doesNotContain("sameOnly");
+  }
+
   private static String templateWithBody(String body) {
     return String.join(
         "\n",

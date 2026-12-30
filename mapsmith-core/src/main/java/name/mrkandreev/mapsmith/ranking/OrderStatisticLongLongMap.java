@@ -1,5 +1,7 @@
 package name.mrkandreev.mapsmith.ranking;
 
+import java.util.Objects;
+import name.mrkandreev.mapsmith.LongLongConsumer;
 import name.mrkandreev.mapsmith.LongLongMap;
 import name.mrkandreev.mapsmith.openaddressing.LongLongOpenAddressMap;
 
@@ -71,6 +73,21 @@ public final class OrderStatisticLongLongMap implements LongLongRankingMap {
   public void clear() {
     scoreByKey.clear();
     root = null;
+  }
+
+  @Override
+  public void forEach(LongLongConsumer action) {
+    Objects.requireNonNull(action, "action must not be null");
+    forEach(root, action);
+  }
+
+  private static void forEach(Node node, LongLongConsumer action) {
+    if (node == null) {
+      return;
+    }
+    forEach(node.left, action);
+    action.accept(node.key, node.value);
+    forEach(node.right, action);
   }
 
   @Override

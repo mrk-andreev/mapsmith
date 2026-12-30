@@ -196,9 +196,9 @@ public class KVMapBenchmarkTemplate<K, V> {
   @State(Scope.Thread)
   public static class Probes<K, V> {
     @Param({
-      "LINEAR_PROBING_MURMUR3_FINALIZER",
-      "ROBIN_HOOD_MURMUR3_FINALIZER",
-      "SWISS_TABLE_MURMUR3_FINALIZER",
+      "LINEAR_PROBING_FIBONACCI",
+      "ROBIN_HOOD_FIBONACCI",
+      "SWISS_TABLE_FIBONACCI",
       "HASH_MAP"
     })
     public MapKind mapKind;

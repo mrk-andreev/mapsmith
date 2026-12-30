@@ -117,6 +117,23 @@ public final class Primitive {
      * @return value kinds
      */
     Kind[] values() default {};
+
+    /**
+     * Constrains whether key and value kinds must match.
+     *
+     * @return kind-equality constraint
+     */
+    KindMatch sameKind() default KindMatch.ANY;
+  }
+
+  /** Whether a template specialization's key and value kinds must match. */
+  public enum KindMatch {
+    /** Any pair of key and value kinds. */
+    ANY,
+    /** Only specializations where key and value have the same kind. */
+    SAME,
+    /** Only specializations where key and value have different kinds. */
+    DIFFERENT
   }
 
   /** Visibility of generated top-level types. */
@@ -250,6 +267,18 @@ public final class Primitive {
   }
 
   /**
+   * {@code left + right} in the numeric kind.
+   *
+   * @param left left operand
+   * @param right right operand
+   * @param <X> template type variable
+   * @return never returns
+   */
+  public static <X> X add(X left, X right) {
+    throw templateOnly();
+  }
+
+  /**
    * {@code left < right}.
    *
    * @param left left operand
@@ -348,6 +377,16 @@ public final class Primitive {
    * @return never returns
    */
   public static <X> boolean is(Kind... kinds) {
+    throw templateOnly();
+  }
+
+  /**
+   * Whether {@code K} and {@code V} have the same {@link Kind}. Only allowed as an {@code if}
+   * condition; the processor keeps the matching branch and deletes the other.
+   *
+   * @return never returns
+   */
+  public static boolean isSameKind() {
     throw templateOnly();
   }
 

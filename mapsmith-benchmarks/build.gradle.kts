@@ -14,15 +14,13 @@ val jmh by
     sourceSets.creating {
       java.srcDir("src/jmh/java")
       resources.srcDir("src/jmh/resources")
-      compileClasspath += sourceSets.main.get().output + configurations.testRuntimeClasspath.get()
+      compileClasspath += sourceSets.main.get().output
       runtimeClasspath += output + compileClasspath
     }
 
-configurations[jmh.implementationConfigurationName].extendsFrom(
-    configurations.testImplementation.get()
-)
-
-configurations[jmh.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
+listOf(jmh.compileClasspathConfigurationName, jmh.runtimeClasspathConfigurationName).forEach {
+  configurations.named(it) { resolutionStrategy.failOnVersionConflict() }
+}
 
 dependencies {
   implementation(project(":mapsmith-core"))
@@ -32,6 +30,11 @@ dependencies {
   add(jmh.implementationConfigurationName, project(":mapsmith-core"))
   add(jmh.implementationConfigurationName, libs.jmh.core)
   add(jmh.implementationConfigurationName, libs.picocli)
+  add(jmh.implementationConfigurationName, libs.agrona)
+  add(jmh.implementationConfigurationName, libs.fastutil)
+  add(jmh.implementationConfigurationName, libs.guava)
+  add(jmh.implementationConfigurationName, libs.hppc)
+  add(jmh.implementationConfigurationName, libs.eclipse.collections)
   add(jmh.annotationProcessorConfigurationName, libs.jmh.generator.annprocess)
 
   // Templates compile against mapsmith-core's class directory, which still contains the core
